@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<title>Fotobox</title>
+<style>
+:root{--bg:#1b1b1a;--card:#2a2a28;--ink:#f6f6f2;--dim:#b4b4ad;--line:#4b4b47;--paper:#fff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden}
+body{font:18px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink);
+  -webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;border:0;touch-action:manipulation;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:4px solid #6aa7ff;outline-offset:3px}
+[hidden]{display:none!important}
+#app{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage{flex:1;min-width:0;min-height:0;position:relative;margin:20px;display:flex;align-items:center;justify-content:center}
+#frame{position:relative;overflow:hidden;background:#000;border-radius:10px}
+#video{display:block;width:100%;height:100%;object-fit:cover}
+#video.mirror{transform:scaleX(-1)}
+#count{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-weight:700;font-size:220px;line-height:1;text-shadow:0 2px 24px rgba(0,0,0,.7)}
+#count small{font-size:28px;font-weight:600;margin-top:12px}
+#flash{position:fixed;top:0;right:0;bottom:0;left:0;background:#fff;z-index:5}
+#controls{flex:none;min-height:132px;padding:0 20px 28px;display:flex;align-items:center;justify-content:center}
+.big{min-height:88px;padding:0 52px;border-radius:44px;background:var(--paper);color:#1b1b1a;font-size:28px;font-weight:700}
+.big:active{opacity:.75}
+.quiet{min-height:64px;padding:0 32px;border-radius:32px;background:var(--card);font-size:20px;font-weight:600}
+#gear{position:absolute;z-index:3;right:calc(8px + env(safe-area-inset-right));bottom:calc(8px + env(safe-area-inset-bottom));
+  width:56px;height:56px;padding:16px;background:none;opacity:.5}
+#gear svg{display:block;width:24px;height:24px}
+#tip{position:absolute;z-index:3;right:20px;bottom:72px;padding:10px 16px;border-radius:10px;background:var(--card);font-size:16px}
+
+/* Ergebnis: Der Bon läuft aus dem Schlitz */
+#result{position:absolute;z-index:2;top:0;right:0;bottom:0;left:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:28px 20px}
+#message{flex:none;text-align:center;min-height:84px;max-width:640px}
+#message b{display:block;font-size:30px;line-height:1.25}
+#message span{display:block;margin-top:6px;color:var(--dim)}
+#slot{flex:none;width:min(88%,520px);height:10px;border-radius:5px;background:#000;border-bottom:1px solid var(--line)}
+#out{flex:1;min-height:0;width:100%;overflow:hidden;text-align:center}
+#paper{display:inline-block;background:var(--paper);padding:14px 14px 30px}
+#paper canvas{display:block}
+#paper.run{animation:run 2.6s linear both}
+@keyframes run{from{transform:translateY(-100%)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){#paper.run{animation:none}}
+#again{flex:none;padding-top:20px;display:flex;flex-wrap:wrap;justify-content:center}
+#again button{margin:6px 8px}
+
+#settings{position:absolute;z-index:4;top:0;right:0;bottom:0;left:0;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+#settings form{max-width:620px;margin:auto;padding:32px 24px 48px}
+h1{font-size:28px;margin:0 0 20px}
+h2{font-size:20px;margin:32px 0 8px}
+.row{display:flex;align-items:center;min-height:60px;border-bottom:1px solid var(--line)}
+.row>span{flex:0 0 150px}
+.row input,.row select{flex:1;min-width:0;height:44px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:9px;padding:0 12px;margin:0}
+.row input[type=range]{padding:0;border:0;background:none;accent-color:var(--ink)}
+.note{color:var(--dim);font-size:16px;margin:12px 0}
+.acts{display:flex;flex-wrap:wrap;margin:12px -6px}
+.acts>*{margin:6px}
+.acts a{display:flex;align-items:center;color:var(--ink);text-decoration:none}
+#teststate{min-height:26px;margin:4px 0;font-weight:600}
+#done{width:100%;margin-top:28px;min-height:64px;font-size:20px}
+
+@media(orientation:landscape){
+  #app{flex-direction:row}
+  #controls{padding:0 28px 0 8px;min-width:250px}
+  .big{padding:0 36px;font-size:26px}
+}
+@media(max-height:500px){#count{font-size:130px}#count small{font-size:20px}#result{padding:12px 16px}#message{min-height:60px}#message b{font-size:22px}}
+@media(max-width:480px){.row>span{flex-basis:112px}}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="stage"><div id="frame">
+<video id="video" autoplay muted playsinline></video>
+<div id="count" role="status" hidden><span id="num"></span><small id="look"></small></div>
+</div></div>
+<div id="controls"><button class="big" id="shoot" disabled>Foto machen</button></div>
+<button id="gear" aria-label="Einstellungen, gedrückt halten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+<div id="tip" hidden>Für Einstellungen gedrückt halten</div>
+
+<div id="result" hidden>
+<div id="message" role="status"><b id="msg"></b><span id="sub"></span></div>
+<div id="slot"></div>
+<div id="out"><div id="paper"><canvas id="print" role="img" aria-label="Gedrucktes Foto"></canvas></div></div>
+<div id="again" hidden>
+<button class="big" id="retry">Nochmal drucken</button>
+<button class="quiet" id="skip">Ohne Druck weiter</button>
+</div>
+</div>
+
+<div id="settings" hidden><form id="form" novalidate>
+<h1>Einstellungen</h1>
+<h2>Drucker</h2>
+<label class="row"><span>IP-Adresse</span><input id="ip" placeholder="192.168.1.50" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+<label class="row"><span>Papier</span><select id="width"><option value="576">80 mm</option><option value="416">58 mm</option></select></label>
+<p class="note" id="trust">Das iPad muss dem Drucker vertrauen: Druckerseite öffnen, in der Warnung die Details einblenden und die Website trotzdem besuchen. Danach hierher zurück und testen.</p>
+<div class="acts"><a class="quiet" id="open" target="_blank" rel="noopener">Druckerseite öffnen</a><button type="button" class="quiet" id="test">Testdruck</button></div>
+<div id="teststate" role="status"></div>
+<h2>Aufnahme</h2>
+<label class="row"><span>Kamera</span><select id="facing"><option value="user">Vorne</option><option value="environment">Hinten</option></select></label>
+<label class="row"><span>Format</span><select id="format"><option value="1.3333">Hochformat 3:4</option><option value="1">Quadrat</option><option value="0.75">Querformat 4:3</option></select></label>
+<label class="row"><span>Countdown</span><select id="seconds"><option value="3">3 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select></label>
+<h2>Druckbild</h2>
+<label class="row"><span>Raster</span><select id="dither"><option value="floyd">Weich</option><option value="atkinson">Kontrastreich</option></select></label>
+<label class="row"><span>Aufhellung</span><input type="range" id="gamma" min="0.6" max="2.6" step="0.1" value="1.3"></label>
+<label class="row"><span>Kontrast</span><input type="range" id="contrast" min="0.6" max="1.8" step="0.1" value="1"></label>
+<label class="row"><span>Schärfe</span><input type="range" id="sharp" min="0" max="2.5" step="0.1" value="1.5"></label>
+<button class="big" id="done">Fotobox starten</button>
+</form></div>
+<div id="flash" hidden></div>
+</div>
+<script>
+// Bewusst in älterem JavaScript geschrieben, damit auch iOS 11 und 12 die Seite verstehen.
+var $ = function (id) { return document.getElementById(id); };
+var FIELDS = ['width','facing','format','seconds','dither','gamma','contrast','sharp'];
+var state = 'live';            // live | count | print | error | settings
+var stream = null, starting = false, cameraError = '', raster = null, timer = 0;
+
+/* ---------- Einstellungen ---------- */
+// Die IP-Adresse teilt sich die Fotobox mit dem Bon-Foto (gleicher Speicherplatz).
+try {
+  var m = /[?&]drucker=([^&]+)/.exec(location.search);
+  $('ip').value = m ? decodeURIComponent(m[1]) : localStorage.getItem('drucker') || '';
+  var saved = JSON.parse(localStorage.getItem('fotobox') || '{}');
+  FIELDS.forEach(function (id) { if (saved[id]) $(id).value = saved[id]; });
+} catch (e) {}
+function save() {
+  try {
+    var o = {};
+    FIELDS.forEach(function (id) { o[id] = $(id).value; });
+    localStorage.setItem('fotobox', JSON.stringify(o));
+    localStorage.setItem('drucker', $('ip').value.trim());
+  } catch (e) {}
+}
+
+// iOS erlaubt von einer https-Seite nur https://. Chrome darf im Heimnetz auch http://.
+var needTls = location.protocol === 'https:' && !navigator.userAgentData;
+function address() {
+  var v = $('ip').value.trim().replace(/\/+$/, '');
+  if (!v) return '';
+  if (needTls) return 'https://' + v.replace(/^https?:\/\//i, '');
+  return /^https?:\/\//i.test(v) ? v : 'http://' + v;
+}
+function link() {
+  var a = address();
+  $('trust').hidden = !needTls;
+  $('open').hidden = !a;
+  if (a) $('open').href = a;
+  $('test').disabled = !a;
+}
+function openSettings() {
+  state = 'settings'; $('tip').hidden = true; $('teststate').textContent = '';
+  link(); $('settings').hidden = false;
+}
+$('ip').oninput = function () { $('teststate').textContent = ''; save(); link(); };
+FIELDS.forEach(function (id) {
+  $(id).onchange = function () {
+    save();
+    if (id === 'facing') startCamera();
+    layout();
+  };
+});
+$('form').onsubmit = function (e) {
+  e.preventDefault();
+  if (!address()) { $('teststate').textContent = 'Bitte die IP-Adresse des Druckers eintragen.'; $('ip').focus(); return; }
+  if (document.activeElement) document.activeElement.blur();
+  save(); $('settings').hidden = true; live();
+};
+$('test').onclick = function () {
+  $('test').disabled = true; $('teststate').textContent = 'Drucke …';
+  send('<text>Fotobox: Testdruck&#10;</text>').then(function (r) {
+    $('test').disabled = false;
+    $('teststate').textContent = r.ok ? 'Testdruck ist angekommen. Alles bereit.' : r.text;
+  });
+};
+
+// Gäste sollen nicht aus Versehen in die Einstellungen kommen: 1,5 s gedrückt halten
+var hold = 0, tipTimer = 0;
+function press(e) { e.preventDefault(); clearTimeout(hold); hold = setTimeout(function () { hold = 0; if (state === 'live') openSettings(); }, 1500); }
+function release() {
+  if (!hold) return;
+  clearTimeout(hold); hold = 0;
+  $('tip').hidden = false; clearTimeout(tipTimer);
+  tipTimer = setTimeout(function () { $('tip').hidden = true; }, 2500);
+}
+$('gear').addEventListener('touchstart', press, {passive: false});
+$('gear').addEventListener('touchend', release);
+$('gear').addEventListener('touchcancel', release);
+$('gear').addEventListener('mousedown', press);
+$('gear').addEventListener('mouseup', release);
+$('gear').addEventListener('mouseleave', release);
+$('gear').onkeydown = function (e) { if (e.key === 'Enter' && state === 'live') openSettings(); };
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+
+/* ---------- Kamera ---------- */
+function startCamera() {
+  if (starting) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    cameraError = location.protocol === 'https:' || location.hostname === 'localhost'
+      ? 'Dieser Browser gibt die Kamera nicht frei. Auf älteren iPads geht es nur in Safari, ab iOS 11.'
+      : 'Die Kamera braucht eine https-Adresse.';
+    return update();
+  }
+  starting = true; cameraError = '';
+  if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
+  stream = null;
+  var facing = $('facing').value;
+  navigator.mediaDevices.getUserMedia({audio: false, video: {
+    facingMode: facing, width: {ideal: 1280}, height: {ideal: 960}
+  }}).then(function (s) {
+    starting = false;
+    if ($('facing').value !== facing) { s.getTracks().forEach(function (t) { t.stop(); }); return startCamera(); }
+    stream = s;
+    s.getVideoTracks()[0].onended = function () { stream = null; cameraError = 'Die Kamera wurde unterbrochen.'; update(); };
+    $('video').className = facing === 'user' ? 'mirror' : '';
+    $('video').srcObject = s;
+    var p = $('video').play();
+    if (p && p.catch) p.catch(function () {});
+    update();
+  }, function (e) {
+    starting = false;
+    cameraError = e.name === 'NotAllowedError'
+      ? 'Die Kamera ist nicht erlaubt. Bitte den Zugriff in Safari erlauben.'
+      : 'Die Kamera lässt sich nicht starten.';
+    update();
+  });
+}
+function ready() { return !!stream && $('video').readyState >= 2 && $('video').videoWidth > 0; }
+$('video').onloadeddata = $('video').onplaying = function () { update(); };
+
+// Nach Standby oder App-Wechsel: Kamera wieder aufnehmen und Bildschirm wach halten
+function wake() {
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {});
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) {
+    if (state === 'count') { clearTimeout(timer); live(); }
+    return;
+  }
+  wake();
+  setTimeout(function () {
+    var t = stream && stream.getVideoTracks()[0];
+    if (!t || t.readyState !== 'live' || t.muted) startCamera();
+    else { var p = $('video').play(); if (p && p.catch) p.catch(function () {}); }
+  }, 800);
+});
+
+/* ---------- Ansicht ---------- */
+function layout() {
+  var r = Number($('format').value), s = $('stage');
+  var w = Math.min(s.clientWidth, s.clientHeight / r);
+  $('frame').style.width = Math.floor(w) + 'px';
+  $('frame').style.height = Math.floor(w * r) + 'px';
+  sizePaper();
+}
+function sizePaper() {
+  var c = $('print'), o = $('out');
+  if (!o.clientHeight || !raster) return;
+  var k = Math.min((Math.min(o.clientWidth * .84, 480) - 28) / c.width, (o.clientHeight - 48) / c.height);
+  c.style.width = Math.max(40, Math.floor(c.width * k)) + 'px';
+  c.style.height = Math.max(40, Math.floor(c.height * k)) + 'px';
+}
+window.addEventListener('resize', layout);
+function update() {
+  var b = $('shoot');
+  b.style.visibility = state === 'count' ? 'hidden' : '';
+  $('gear').hidden = state !== 'live';
+  b.textContent = cameraError ? 'Kamera starten' : 'Foto machen';
+  b.disabled = cameraError ? false : !ready();
+  if (state !== 'count') {
+    $('count').hidden = !cameraError;
+    $('num').textContent = ''; $('look').textContent = cameraError;
+    $('look').style.cssText = 'padding:0 24px;text-align:center;line-height:1.35';
+  }
+}
+function live() {
+  clearTimeout(timer);
+  state = 'live'; raster = null; $('result').hidden = true; $('paper').className = '';
+  update(); layout();
+}
+
+/* ---------- Aufnahme ---------- */
+$('shoot').onclick = function () {
+  if (state !== 'live') return;
+  if (cameraError) return startCamera();
+  if (!ready()) return;
+  if (!address()) return openSettings();
+  state = 'count'; $('tip').hidden = true; update();
+  tick(Number($('seconds').value));
+};
+function tick(n) {
+  $('count').hidden = false;
+  if (n > 0) {
+    $('num').textContent = n;
+    $('look').textContent = n <= 2 ? 'In die Kamera schauen' : '';
+    timer = setTimeout(function () { tick(n - 1); }, 1000);
+    return;
+  }
+  $('count').hidden = true;
+  if (!ready()) { live(); return; }
+  // Zuerst aufnehmen, dann blitzen: so entspricht das Bild dem Moment der Null
+  var photo = grab();
+  $('flash').hidden = false;
+  timer = setTimeout(function () {
+    raster = dither(photo);
+    state = 'print'; $('result').hidden = false; $('flash').hidden = true;
+    sizePaper(); printPhoto();
+  }, 120);
+}
+// Genau der Ausschnitt, der im Rahmen zu sehen war. Gespiegelt ist nur die Vorschau.
+function grab() {
+  var v = $('video'), r = Number($('format').value), c = $('print');
+  c.width = Number($('width').value); c.height = Math.round(c.width * r);
+  var sw = Math.min(v.videoWidth, v.videoHeight / r), sh = sw * r;
+  var ctx = c.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(v, (v.videoWidth - sw) / 2, (v.videoHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+  return ctx;
+}
+
+/* ---------- Schwarz-Weiss-Raster (wie im Bon-Foto) ---------- */
+function blur(src, w, h) {
+  var out = new Float32Array(src.length);
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var sum = 0, n = 0;
+    for (var yy = Math.max(0, y-1); yy <= Math.min(h-1, y+1); yy++)
+      for (var xx = Math.max(0, x-1); xx <= Math.min(w-1, x+1); xx++) { sum += src[yy*w+xx]; n++; }
+    out[y*w+x] = sum / n;
+  }
+  return out;
+}
+function dither(ctx) {
+  var w = ctx.canvas.width, h = ctx.canvas.height, i, v;
+  var pic = ctx.getImageData(0, 0, w, h), p = pic.data;
+  var g = new Float32Array(w*h), hist = new Uint32Array(256);
+  for (i = 0; i < g.length; i++) {
+    g[i] = .299*p[i*4] + .587*p[i*4+1] + .114*p[i*4+2];
+    hist[Math.min(255, Math.round(g[i]))]++;
+  }
+  // Auto-Kontrast: hellste und dunkelste 1 % ignorieren
+  var cut = g.length * .01, lo = 0, hi = 255, s = 0;
+  while (lo < 255 && (s += hist[lo]) < cut) lo++;
+  s = 0;
+  while (hi > 0 && (s += hist[hi]) < cut) hi--;
+  if (hi - lo < 10) { lo = 0; hi = 255; }
+  var gamma = Number($('gamma').value), con = Number($('contrast').value), sharp = Number($('sharp').value);
+  for (i = 0; i < g.length; i++) {
+    v = Math.max(0, Math.min(1, (g[i]-lo)/(hi-lo)));
+    v = (Math.pow(v, 1/gamma) - .5) * con + .5;
+    g[i] = Math.max(0, Math.min(255, v*255));
+  }
+  var soft = blur(g, w, h);
+  for (i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(255, g[i] + sharp*(g[i]-soft[i])));
+
+  var kernel = $('dither').value === 'atkinson'
+    ? [[1,0,1/8],[2,0,1/8],[-1,1,1/8],[0,1,1/8],[1,1,1/8],[0,2,1/8]]
+    : [[1,0,7/16],[-1,1,3/16],[0,1,5/16],[1,1,1/16]];
+  var bytes = new Uint8Array(w/8*h);
+  for (var y = 0; y < h; y++) {
+    var dir = y % 2 ? -1 : 1;
+    for (var n = 0; n < w; n++) {
+      var x = dir === 1 ? n : w-1-n;
+      i = y*w+x; v = g[i] < 128 ? 0 : 255;
+      var err = g[i]-v;
+      for (var k = 0; k < kernel.length; k++) {
+        var xx = x+kernel[k][0]*dir, yy = y+kernel[k][1];
+        if (xx >= 0 && xx < w && yy < h) g[yy*w+xx] += err*kernel[k][2];
+      }
+      if (!v) bytes[i>>3] |= 128 >> (x&7);
+      p[i*4] = p[i*4+1] = p[i*4+2] = v; p[i*4+3] = 255;
+    }
+  }
+  ctx.putImageData(pic, 0, 0);
+  return {w: w, h: h, bytes: bytes};
+}
+
+/* ---------- Drucken ---------- */
+var FEHLER = {
+  EPTR_COVER_OPEN: 'Der Druckerdeckel ist offen.',
+  EPTR_REC_EMPTY: 'Das Papier ist leer.',
+  EPTR_CUTTER: 'Der Papierschneider ist blockiert.',
+  EPTR_MECHANICAL: 'Mechanischer Fehler am Drucker.',
+  EX_TIMEOUT: 'Der Drucker hat nicht rechtzeitig geantwortet. Prüfen, ob das Foto schon gedruckt ist.',
+  DeviceNotFound: 'Gerät "local_printer" nicht gefunden (Web Config prüfen).'
+};
+// Liefert immer {ok, text}. Wiederholt nie von selbst, damit kein Foto doppelt herauskommt.
+function send(content) {
+  var xml = '<?xml version="1.0" encoding="utf-8"?>' +
+    '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>' +
+    '<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print">' +
+    content + '<feed line="3"/><cut type="feed"/></epos-print></s:Body></s:Envelope>';
+  var late = 0;
+  var timeout = new Promise(function (done) {
+    late = setTimeout(function () {
+      done({ok: false, text: 'Keine Antwort vom Drucker. Prüfen, ob das Foto schon gedruckt ist.'});
+    }, 45000);
+  });
+  var job = fetch(address() + '/cgi-bin/epos/service.cgi?devid=local_printer&timeout=20000', {
+    method: 'POST', headers: {'Content-Type': 'text/xml; charset=utf-8', 'SOAPAction': '""'}, body: xml
+  }).then(function (r) {
+    if (!r.ok) return {ok: false, text: 'Der Drucker meldet HTTP ' + r.status + '. Ist ePOS-Print aktiviert?'};
+    return r.text().then(function (t) {
+      var res = new DOMParser().parseFromString(t, 'text/xml').getElementsByTagNameNS('*', 'response')[0];
+      if (!res) return {ok: false, text: 'Unerwartete Antwort. Stimmt die Adresse des Druckers?'};
+      var code = res.getAttribute('code');
+      return /^(true|1)$/.test(res.getAttribute('success')) ? {ok: true}
+        : {ok: false, text: FEHLER[code] || 'Fehler am Drucker: ' + (code || 'unbekannt')};
+    });
+  }).catch(function () {
+    return {ok: false, text: 'Der Drucker ist nicht erreichbar. ' +
+      (needTls ? 'WLAN, Adresse und Zertifikat prüfen.' : 'WLAN und Adresse prüfen.')};
+  });
+  return Promise.race([job, timeout]).then(function (r) { clearTimeout(late); return r; });
+}
+function printPhoto() {
+  state = 'print';
+  $('again').hidden = true; $('msg').textContent = 'Dein Foto wird gedruckt'; $('sub').textContent = '';
+  sizePaper();
+  $('paper').className = ''; void $('paper').offsetWidth; $('paper').className = 'run';
+  var binary = '';
+  for (var i = 0; i < raster.bytes.length; i++) binary += String.fromCharCode(raster.bytes[i]);
+  send('<image width="' + raster.w + '" height="' + raster.h + '" color="color_1" mode="mono">' + btoa(binary) + '</image>')
+    .then(function (r) {
+      if (r.ok) {
+        $('msg').textContent = 'Fertig, nimm dein Foto mit';
+        timer = setTimeout(live, 6000);
+      } else {
+        state = 'error';
+        $('msg').textContent = 'Das hat nicht geklappt'; $('sub').textContent = r.text;
+        $('again').hidden = false; $('paper').className = ''; sizePaper();
+      }
+    });
+}
+$('retry').onclick = function () { if (state === 'error') printPhoto(); };
+$('skip').onclick = live;
+
+/* ---------- Start ---------- */
+layout(); update(); wake(); startCamera();
+if (!address()) openSettings();
+</script>
+</body>
+</html>
