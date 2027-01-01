@@ -102,13 +102,13 @@ h2{font-size:20px;margin:32px 0 8px}
 <div id="teststate" role="status"></div>
 <h2>Aufnahme</h2>
 <label class="row"><span>Kamera</span><select id="facing"><option value="user">Vorne</option><option value="environment">Hinten</option></select></label>
-<label class="row"><span>Format</span><select id="format"><option value="1.3333">Hochformat 3:4</option><option value="1">Quadrat</option><option value="0.75">Querformat 4:3</option></select></label>
+<label class="row"><span>Format</span><select id="format"><option value="0">Wie Kamera</option><option value="1.3333">Hochformat 3:4</option><option value="1">Quadrat</option><option value="0.75">Querformat 4:3</option></select></label>
 <label class="row"><span>Countdown</span><select id="seconds"><option value="3">3 Sekunden</option><option value="5">5 Sekunden</option><option value="10">10 Sekunden</option></select></label>
 <h2>Druckbild</h2>
-<label class="row"><span>Raster</span><select id="dither"><option value="floyd">Weich</option><option value="atkinson">Kontrastreich</option></select></label>
-<label class="row"><span>Aufhellung</span><input type="range" id="gamma" min="0.6" max="2.6" step="0.1" value="1.3"></label>
-<label class="row"><span>Kontrast</span><input type="range" id="contrast" min="0.6" max="1.8" step="0.1" value="1"></label>
-<label class="row"><span>Schärfe</span><input type="range" id="sharp" min="0" max="2.5" step="0.1" value="1.5"></label>
+<label class="row"><span>Raster</span><select id="dither"><option value="floyd">Weich</option><option value="atkinson" selected>Kontrastreich</option></select></label>
+<label class="row"><span>Aufhellung</span><input type="range" id="gamma" min="0.6" max="2.6" step="0.1" value="1.2"></label>
+<label class="row"><span>Kontrast</span><input type="range" id="contrast" min="0.6" max="1.8" step="0.1" value="1.1"></label>
+<label class="row"><span>Schärfe</span><input type="range" id="sharp" min="0" max="2.5" step="0.1" value="0.8"></label>
 <button class="big" id="done">Fotobox starten</button>
 </form></div>
 <div id="flash" hidden></div>
@@ -126,11 +126,14 @@ try {
   var m = /[?&]drucker=([^&]+)/.exec(location.search);
   $('ip').value = m ? decodeURIComponent(m[1]) : localStorage.getItem('drucker') || '';
   var saved = JSON.parse(localStorage.getItem('fotobox') || '{}');
-  FIELDS.forEach(function (id) { if (saved[id]) $(id).value = saved[id]; });
+  // Druckbild-Werte aus der ersten Version nicht übernehmen, damit die neuen Standards gelten
+  // Ebenso das frühere Standardformat: jetzt gilt «Wie Kamera»
+  if (!(saved.v >= 3) && saved.format === '1.3333') saved.format = '0';
+  FIELDS.forEach(function (id, i) { if (saved[id] && (saved.v >= 2 || i < 4)) $(id).value = saved[id]; });
 } catch (e) {}
 function save() {
   try {
-    var o = {};
+    var o = {v: 3};
     FIELDS.forEach(function (id) { o[id] = $(id).value; });
     localStorage.setItem('fotobox', JSON.stringify(o));
     localStorage.setItem('drucker', $('ip').value.trim());
@@ -230,6 +233,8 @@ function startCamera() {
   });
 }
 function ready() { return !!stream && $('video').readyState >= 2 && $('video').videoWidth > 0; }
+$('video').onloadedmetadata = function () { layout(); };
+$('video').addEventListener('resize', layout);
 $('video').onloadeddata = $('video').onplaying = function () { update(); };
 
 // Nach Standby oder App-Wechsel: Kamera wieder aufnehmen und Bildschirm wach halten
@@ -250,8 +255,13 @@ document.addEventListener('visibilitychange', function () {
 });
 
 /* ---------- Ansicht ---------- */
+// Höhe durch Breite. «Wie Kamera» folgt dem Kamerabild, also auch der Drehung des iPads.
+function ratio() {
+  var v = $('video');
+  return Number($('format').value) || (v.videoWidth ? v.videoHeight / v.videoWidth : 4/3);
+}
 function layout() {
-  var r = Number($('format').value), s = $('stage');
+  var r = ratio(), s = $('stage');
   var w = Math.min(s.clientWidth, s.clientHeight / r);
   $('frame').style.width = Math.floor(w) + 'px';
   $('frame').style.height = Math.floor(w * r) + 'px';
@@ -313,7 +323,7 @@ function tick(n) {
 }
 // Genau der Ausschnitt, der im Rahmen zu sehen war. Gespiegelt ist nur die Vorschau.
 function grab() {
-  var v = $('video'), r = Number($('format').value), c = $('print');
+  var v = $('video'), r = ratio(), c = $('print');
   c.width = Number($('width').value); c.height = Math.round(c.width * r);
   var sw = Math.min(v.videoWidth, v.videoHeight / r), sh = sw * r;
   var ctx = c.getContext('2d');
